@@ -1,0 +1,130 @@
+# Base (production-leaning) stack. `docker compose up` also auto-merges compose.override.yaml
+# (development conveniences). For a production-style run, exclude the override explicitly:
+#   docker compose -f compose.yaml up -d --build   (or: uv run task up-prod)
+volumes:
+  postgres-data:
+
+services:
+  redis:
+    container_name: llm-conductor-redis
+    image: redis:latest
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  postgres:
+    container_name: llm-conductor-postgres
+    image: paradedb/paradedb:latest-pg17
+    ports:
+      - "5432:5432"
+    environment:
+      # Dev defaults; OVERRIDE IN PRODUCTION via .env or the deployment environment.
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-llm_conductor}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-admin} -d ${POSTGRES_DB:-llm_conductor}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    container_name: llm-conductor-api
+    image: llm-conductor
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-llm_conductor}
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      LOG_FORMAT: json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: fastapi run src/api/main.py --host 0.0.0.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  celery-worker:
+    container_name: llm-conductor-celery-worker
+    image: llm-conductor
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-llm_conductor}
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      LOG_FORMAT: json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: celery -A src.api.worker.celery worker --loglevel=info
+    restart: unless-stopped
+
+  celery-beat:
+    container_name: llm-conductor-celery-beat
+    image: llm-conductor
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      LOG_FORMAT: json
+    depends_on:
+      - redis
+    command: celery -A src.api.worker.celery beat -s /tmp/celerybeat-schedule --loglevel=info
+    restart: unless-stopped
+
+  flower:
+    container_name: llm-conductor-celery-flower
+    image: llm-conductor
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    ports:
+      - "5555:5555"
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    depends_on:
+      - redis
+      - celery-worker
+    command: celery -A src.api.worker.celery flower --port=5555
+    restart: unless-stopped
+
+  hmi:
+    container_name: llm-conductor-hmi
+    image: llm-conductor
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    ports:
+      - "8501:8501"
+    environment:
+      API_BASE_URL: http://api:8000
+    depends_on:
+      - api
+    command: streamlit run src/hmi/main.py --server.address 0.0.0.0
+    restart: unless-stopped

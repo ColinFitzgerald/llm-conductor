@@ -1,0 +1,9 @@
+Alembic migrations for LLM Conductor.
+
+Common commands (run from the repo root):
+
+    uv run alembic upgrade head                       # apply all migrations
+    uv run alembic revision --autogenerate -m "msg"   # create a new migration
+    uv run alembic downgrade -1                        # roll back one migration
+
+The database URL and target metadata are configured in env.py from src.core.config.
