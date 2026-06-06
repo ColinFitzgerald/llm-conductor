@@ -1,0 +1,51 @@
+# Local tooling / IDE
+.idea/
+.vscode/
+.claude/
+
+# Python
+__pycache__/
+*.py[codz]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+env/
+venv/
+ENV/
+
+# Environment files
+.env
+.envrc
+
+# uv
+# uv.lock is committed for reproducible builds.
+
+# Test / coverage / cache
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Celery
+celerybeat-schedule*
+celerybeat.pid
+
+# Redis / Postgres dumps
+*.rdb
+*.aof
+*.pid
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Logs
+*.log

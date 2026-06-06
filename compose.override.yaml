@@ -1,0 +1,38 @@
+# Development overrides — automatically merged by `docker compose up` (and `uv run task up`).
+# Bind-mounts the source for live reload, runs the API with auto-reload, and uses
+# human-friendly colored logs. Production runs without this file (uv run task up-prod /
+# -f compose.yaml), where LOG_FORMAT defaults to json.
+services:
+  api:
+    volumes:
+      - ./src:/app/src
+    environment:
+      LOG_FORMAT: console
+      LOG_COLOR: always
+    command: fastapi dev src/api/main.py --host 0.0.0.0
+
+  celery-worker:
+    volumes:
+      - ./src:/app/src
+    environment:
+      LOG_FORMAT: console
+      LOG_COLOR: always
+
+  celery-beat:
+    volumes:
+      - ./src:/app/src
+    environment:
+      LOG_FORMAT: console
+      LOG_COLOR: always
+
+  flower:
+    volumes:
+      - ./src:/app/src
+    environment:
+      LOG_COLOR: always
+
+  hmi:
+    volumes:
+      - ./src:/app/src
+    environment:
+      LOG_COLOR: always

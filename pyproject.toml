@@ -1,0 +1,115 @@
+[project]
+name = "llm-conductor"
+version = "0.1.0"
+description = "Orchestration platform for LLM jobs — FastAPI API, Celery workers, Streamlit HMI, Postgres (ParadeDB) and Redis."
+readme = "README.md"
+requires-python = ">=3.13"
+# Open-source license. A separate commercial license is available for users who cannot
+# meet the AGPL's terms — see LICENSING.md (AGPL + commercial dual licensing).
+license = "AGPL-3.0-or-later"
+authors = [{ name = "Colin Fitzgerald", email = "me@colinfitzgerald.com" }]
+dependencies = [
+    "fastapi[standard]",
+    "sqlalchemy",
+    "alembic",
+    "pydantic[email]",
+    "pydantic-settings",
+    "redis[hiredis]",
+    "celery>=5.5",
+    "flower>=2.0",
+    "streamlit",
+    "httpx",
+    "psycopg[c,pool];platform_system!='Windows'",
+    "psycopg[binary,pool];platform_system=='Windows'",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.15",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "testcontainers[postgres]>=4.0",
+    "celery-types>=0.26.0",
+    "taskipy>=1.14",
+    "ty",
+    "pre-commit>=4.0",
+]
+
+# Cross-platform task runner (works on Windows where `make` is awkward).
+# Run with `uv run task <name>`, e.g. `uv run task up` or `uv run task db-migrate "msg"`.
+[tool.taskipy.tasks]
+install = "uv sync"
+# Docker
+up = "docker compose up -d"
+up-build = "docker compose up -d --build"
+up-prod = "docker compose -f compose.yaml up -d --build"
+down = "docker compose down"
+stop = "docker compose stop"
+logs = "docker compose logs -f"
+ps = "docker compose ps"
+# Linting / formatting
+lint = "uv run ruff check"
+format = "uv run ruff format"
+format-check = "uv run ruff format --check"
+fix = "uv run ruff check --fix && uv run ruff format"
+typecheck = "uv run ty check"
+# One-shot local mirror of CI (lint + format check + type check + tests).
+check = "uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest --cov --cov-report=term-missing"
+# Git pre-commit hooks.
+hooks = "uv run pre-commit install"
+pre-commit = "uv run pre-commit run --all-files"
+# Tests
+test = "uv run pytest"
+test-unit = "uv run pytest tests/unit"
+test-functional = "uv run pytest tests/functional"
+test-integration = "uv run pytest tests/integration"
+test-performance = "uv run pytest tests/performance"
+test-cov = "uv run pytest --cov --cov-report=term-missing"
+# Database / migrations (db-migrate appends the message: `uv run task db-migrate "msg"`)
+db-migrate = "uv run alembic revision --autogenerate -m"
+db-upgrade = "uv run alembic upgrade head"
+db-downgrade = "uv run alembic downgrade -1"
+# Containers
+shell-api = "docker compose exec api bash"
+
+[tool.ty.environment]
+python-version = "3.13"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, I: isort, UP: pyupgrade, B: bugbear,
+# SIM: simplify, C4: comprehensions, PIE: misc lints, RUF: ruff-specific, ASYNC: async bugs.
+select = ["E", "F", "I", "UP", "B", "W", "SIM", "C4", "PIE", "RUF", "ASYNC"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "integration: tests that require external services (Postgres, Redis)",
+    "performance: performance / benchmark tests",
+]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+omit = ["src/db/migrations/*"]  # Alembic-generated boilerplate
+
+[tool.coverage.report]
+show_missing = true
+# Threshold chosen so it holds even when the integration tests skip (no Docker).
+fail_under = 90
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
